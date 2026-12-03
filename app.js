@@ -4,7 +4,7 @@ const API_KEY = 'CWA-DB0FD5AA-748A-401C-8ED2-AB6312E8FEAD';
 // ─────────────────────────────────────────────────────────────────────
 
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v43';
+const APP_VER  = 'v44';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
@@ -98,13 +98,12 @@ function syncToolbar(el) {
   if (el.id === 'badgeIcon') $('badgeEditRow').classList.add('hidden');
 }
 
-// 雙層描邊：白色內框（1px）+ 黑色外框（3px），任何背景都可見
-// 黑色文字時反轉：黑色內框 + 白色外框
+const TEAL = '#5BC8DC'; // 天青色描邊
 function applyOutlineStyle(el) {
   if (el.dataset.shadow !== '1') { el.style.textShadow = ''; return; }
-  const isDarkText = (el.dataset.color || '#ffffff') === '#000000';
-  const inner = isDarkText ? '#000' : 'rgba(255,255,255,0.85)';
-  const outer = isDarkText ? '#fff' : '#000';
+  const isDarkText = (el.dataset.color || '#000000') === '#000000';
+  const inner = isDarkText ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.85)';
+  const outer = isDarkText ? TEAL : '#000';
   el.style.textShadow = [
     `-1px -1px 0 ${inner}`, `1px -1px 0 ${inner}`,
     `-1px  1px 0 ${inner}`, `1px  1px 0 ${inner}`,
@@ -144,11 +143,12 @@ function applyBadgeFmt(el, fmt) {
 }
 
 function resetBadgeStyle(el) {
-  el.dataset.color = '#ffffff'; el.dataset.bold = '0';
-  el.dataset.italic = '0';      el.dataset.shadow = '0'; el.dataset.bg = 'none';
+  el.dataset.color = '#000000'; el.dataset.bold = '0';
+  el.dataset.italic = '0';      el.dataset.shadow = '1'; el.dataset.bg = 'none';
   el.style.cssText = el.style.cssText; // keep position; reset only format below
-  el.style.color = ''; el.style.fontWeight = ''; el.style.fontStyle = '';
-  el.style.textShadow = ''; el.style.background = 'transparent'; el.style.fontSize = '';
+  el.style.color = '#000000'; el.style.fontWeight = ''; el.style.fontStyle = '';
+  el.style.background = 'transparent'; el.style.fontSize = '';
+  applyOutlineStyle(el);
 }
 
 // ── State ────────────────────────────────────────────────────────────
@@ -1270,12 +1270,12 @@ async function exportPhoto() {
     if (hasShadow) {
       const isDarkText = color === '#000000';
       // 外框（較粗）
-      ctx.strokeStyle = isDarkText ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0.9)';
+      ctx.strokeStyle = isDarkText ? TEAL : 'rgba(0,0,0,0.9)';
       ctx.lineWidth   = Math.round(6 * sx);
       ctx.lineJoin    = 'round';
       ctx.strokeText(text, tx, ty);
       // 內框（較細，蓋住外框中間部分，讓邊緣更銳利）
-      ctx.strokeStyle = isDarkText ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.6)';
+      ctx.strokeStyle = isDarkText ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.6)';
       ctx.lineWidth   = Math.round(2 * sx);
       ctx.strokeText(text, tx, ty);
     }

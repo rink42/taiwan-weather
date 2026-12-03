@@ -656,7 +656,7 @@ body {
 .badge {
   position: absolute;
   background: transparent;
-  color: #fff;
+  color: #000;
   border-radius: 10px;
   padding: 6px 12px;
   font-size: 0.9rem;
