@@ -694,12 +694,12 @@ body {
 /* 縮放手把（右下角） */
 .badge-handle {
   position: absolute;
-  right: -7px;
-  bottom: -7px;
-  width: 15px;
-  height: 15px;
+  right: -12px;
+  bottom: -12px;
+  width: 24px;
+  height: 24px;
   background: #fff;
-  border-radius: 3px;
+  border-radius: 4px;
   border: 1px solid rgba(0,0,0,0.35);
   cursor: se-resize;
   touch-action: none;

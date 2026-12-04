@@ -4,7 +4,7 @@ const API_KEY = 'CWA-DB0FD5AA-748A-401C-8ED2-AB6312E8FEAD';
 // ─────────────────────────────────────────────────────────────────────
 
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v44';
+const APP_VER  = 'v45';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
@@ -1155,6 +1155,7 @@ function positionBadges() {
 function makeDraggable(el) {
   let ox, oy, oleft, otop;
   el.addEventListener('pointerdown', e => {
+    if (el.dataset.resizing === '1') return;
     if (e.target.classList.contains('badge-handle')) return;
     e.preventDefault();
     selectBadge(el);
@@ -1163,7 +1164,7 @@ function makeDraggable(el) {
     oleft = el.offsetLeft; otop = el.offsetTop;
   });
   el.addEventListener('pointermove', e => {
-    if (!(e.buttons & 1)) return;
+    if (!(e.buttons & 1) || el.dataset.resizing === '1') return;
     const cont = $('canvasWrap');
     const maxL = cont.offsetWidth  - el.offsetWidth;
     const maxT = cont.offsetHeight - el.offsetHeight;
@@ -1178,9 +1179,11 @@ function makeResizable(badge) {
   badge.appendChild(handle);
 
   let startX, startY, startSize;
+  const endResize = () => { delete badge.dataset.resizing; };
   handle.addEventListener('pointerdown', e => {
     e.preventDefault();
     e.stopPropagation();
+    badge.dataset.resizing = '1';
     handle.setPointerCapture(e.pointerId);
     startX = e.clientX;
     startY = e.clientY;
@@ -1205,6 +1208,8 @@ function makeResizable(badge) {
       badge.style.fontSize = newSize + 'px';
     }
   });
+  handle.addEventListener('pointerup', endResize);
+  handle.addEventListener('pointercancel', endResize);
 }
 
 function svgBlobToImage(svgStr) {
