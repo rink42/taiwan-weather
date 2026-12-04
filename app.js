@@ -4,7 +4,7 @@ const API_KEY = 'CWA-DB0FD5AA-748A-401C-8ED2-AB6312E8FEAD';
 // ─────────────────────────────────────────────────────────────────────
 
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v45';
+const APP_VER  = 'v46';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
@@ -630,7 +630,7 @@ async function searchCity(query) {
   ).then(r => r.ok ? r.json() : null).catch(() => null);
 
   const nmFetch = fetch(
-    `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=5&accept-language=en`,
+    `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=8&accept-language=zh-TW,zh,en&namedetails=1`,
     { headers: { 'User-Agent': 'TaiwanWeatherApp/1.0' } }
   ).then(r => r.ok ? r.json() : null).catch(() => null);
 
@@ -645,16 +645,21 @@ async function searchCity(query) {
 
   // Nominatim 結果 → 轉換成相同格式（僅取城市/行政區類型）
   const nmResults = (nmJson ?? [])
-    .filter(r => ['city','town','village','administrative','suburb','county','state'].includes(r.type))
-    .map(r => ({
-      name: r.name || r.display_name.split(',')[0].trim(),
-      country: r.address?.country ?? r.display_name.split(',').at(-1)?.trim() ?? '',
-      country_code: (r.address?.country_code ?? '').toUpperCase(),
-      admin1: r.address?.state ?? r.address?.region ?? '',
-      latitude: parseFloat(r.lat),
-      longitude: parseFloat(r.lon),
-      _src: 'nm',
-    }));
+    .filter(r => ['city','town','village','administrative','suburb','county','state','municipality'].includes(r.type))
+    .map(r => {
+      const nd = r.namedetails ?? {};
+      const zhName = nd['name:zh-TW'] ?? nd['name:zh-Hant'] ?? nd['name:zh'] ?? null;
+      const baseName = zhName || r.name || r.display_name.split(',')[0].trim();
+      return {
+        name: baseName,
+        country: r.address?.country ?? r.display_name.split(',').at(-1)?.trim() ?? '',
+        country_code: (r.address?.country_code ?? '').toUpperCase(),
+        admin1: r.address?.state ?? r.address?.region ?? '',
+        latitude: parseFloat(r.lat),
+        longitude: parseFloat(r.lon),
+        _src: 'nm',
+      };
+    });
 
   // 合併：Nominatim 優先（中文查詢），用座標差 0.3° 去重
   const merged = [...nmResults];
