@@ -4,7 +4,7 @@ const API_KEY = 'CWA-DB0FD5AA-748A-401C-8ED2-AB6312E8FEAD';
 // ─────────────────────────────────────────────────────────────────────
 
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v46';
+const APP_VER  = 'v47';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
@@ -621,37 +621,66 @@ function isTaiwan(lat, lon) {
   return lat >= 21.9 && lat <= 25.3 && lon >= 119.9 && lon <= 122.1;
 }
 
-// ── 國際城市搜尋（Open-Meteo + Nominatim 並行，支援中日韓文）────────
+// ── 繁體中文城市名對照表（中文→英文，供 Open-Meteo 查詢）────────────
+const ZH_CITY_MAP = {
+  // 日本
+  '東京':'Tokyo','大阪':'Osaka','京都':'Kyoto','名古屋':'Nagoya',
+  '橫濱':'Yokohama','神戶':'Kobe','福岡':'Fukuoka','札幌':'Sapporo',
+  '仙台':'Sendai','廣島':'Hiroshima','金澤':'Kanazawa','奈良':'Nara',
+  '長崎':'Nagasaki','熊本':'Kumamoto','那霸':'Naha','沖繩':'Naha',
+  '鹿兒島':'Kagoshima','宮崎':'Miyazaki','高松':'Takamatsu',
+  '松山':'Matsuyama','高知':'Kochi','德島':'Tokushima','佐賀':'Saga',
+  '大分':'Oita','山口':'Yamaguchi','岡山':'Okayama','富山':'Toyama',
+  '福井':'Fukui','靜岡':'Shizuoka','岐阜':'Gifu','和歌山':'Wakayama',
+  '旭川':'Asahikawa','函館':'Hakodate','小樽':'Otaru','釧路':'Kushiro',
+  '日光':'Nikko','箱根':'Hakone','鐮倉':'Kamakura','輕井澤':'Karuizawa',
+  '九州':'Fukuoka','北海道':'Sapporo','四國':'Matsuyama',
+  // 韓國
+  '首爾':'Seoul','釜山':'Busan','仁川':'Incheon','光州':'Gwangju',
+  '大邱':'Daegu','大田':'Daejeon','濟州':'Jeju','水原':'Suwon',
+  '全州':'Jeonju','慶州':'Gyeongju',
+  // 中國（Nominatim 有時不準的城市）
+  '上海':'Shanghai','北京':'Beijing','廣州':'Guangzhou','深圳':'Shenzhen',
+  '成都':'Chengdu','杭州':'Hangzhou','南京':'Nanjing','武漢':'Wuhan',
+  '西安':'Xian','重慶':'Chongqing','天津':'Tianjin','青島':'Qingdao',
+  '廈門':'Xiamen','珠海':'Zhuhai','蘇州':'Suzhou','昆明':'Kunming',
+};
+
+// ── 國際城市搜尋（Open-Meteo + Nominatim，支援中文對照）────────────
 async function searchCity(query) {
   if (query.length < 2) return [];
+  const q = query.trim();
+  const enAlias = ZH_CITY_MAP[q] ?? null;
 
+  // Open-Meteo：有別名就用英文查，結果更精準
   const omFetch = fetch(
-    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=5&language=en`
+    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(enAlias ?? q)}&count=6&language=en`
   ).then(r => r.ok ? r.json() : null).catch(() => null);
 
-  const nmFetch = fetch(
-    `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=8&accept-language=zh-TW,zh,en&namedetails=1`,
+  // Nominatim：僅在沒有別名時使用（有別名時中文查詢會帶出無關地名）
+  const nmFetch = enAlias ? Promise.resolve(null) : fetch(
+    `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=8&accept-language=zh-TW,zh,en&namedetails=1`,
     { headers: { 'User-Agent': 'TaiwanWeatherApp/1.0' } }
   ).then(r => r.ok ? r.json() : null).catch(() => null);
 
   const [omJson, nmJson] = await Promise.all([omFetch, nmFetch]);
 
-  // Open-Meteo 結果
+  // Open-Meteo 結果：有中文別名時，把名稱換回使用者輸入的中文
   const omResults = (omJson?.results ?? []).map(r => ({
-    name: r.name, country: r.country, country_code: r.country_code,
+    name: enAlias ? q : r.name,
+    country: r.country, country_code: r.country_code,
     admin1: r.admin1 ?? '', latitude: r.latitude, longitude: r.longitude,
     _src: 'om',
   }));
 
-  // Nominatim 結果 → 轉換成相同格式（僅取城市/行政區類型）
+  // Nominatim 結果（僅無別名時才有）
   const nmResults = (nmJson ?? [])
     .filter(r => ['city','town','village','administrative','suburb','county','state','municipality'].includes(r.type))
     .map(r => {
       const nd = r.namedetails ?? {};
       const zhName = nd['name:zh-TW'] ?? nd['name:zh-Hant'] ?? nd['name:zh'] ?? null;
-      const baseName = zhName || r.name || r.display_name.split(',')[0].trim();
       return {
-        name: baseName,
+        name: zhName || r.name || r.display_name.split(',')[0].trim(),
         country: r.address?.country ?? r.display_name.split(',').at(-1)?.trim() ?? '',
         country_code: (r.address?.country_code ?? '').toUpperCase(),
         admin1: r.address?.state ?? r.address?.region ?? '',
@@ -661,13 +690,13 @@ async function searchCity(query) {
       };
     });
 
-  // 合併：Nominatim 優先（中文查詢），用座標差 0.3° 去重
-  const merged = [...nmResults];
-  for (const om of omResults) {
+  // 合併：OM 優先，Nominatim 補充（座標差 0.3° 去重）
+  const merged = [...omResults];
+  for (const nm of nmResults) {
     const dup = merged.some(
-      m => Math.abs(m.latitude - om.latitude) < 0.3 && Math.abs(m.longitude - om.longitude) < 0.3
+      m => Math.abs(m.latitude - nm.latitude) < 0.3 && Math.abs(m.longitude - nm.longitude) < 0.3
     );
-    if (!dup) merged.push(om);
+    if (!dup) merged.push(nm);
   }
   return merged.slice(0, 6);
 }
