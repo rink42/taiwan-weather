@@ -11,7 +11,7 @@ const GMAPS_KEY = 'AIzaSyDv3fY_7aKD5_GLiFXXCi-1BbzFx0otexk';
 // ─────────────────────────────────────────────────────────────────────
 
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v54';
+const APP_VER  = 'v55';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
@@ -1147,12 +1147,14 @@ function fetchGpsForPhoto() {
 
 // ── 拍照天氣貼圖 ─────────────────────────────────────────────────────
 let cameraStream = null;
+let _gpsPhotoPromise = null; // 開啟相機時預取，快門時等它完成
 
 function openCamera() {
   if (!allHourly.length) {
     showError('請先載入天氣資料，再使用拍照功能');
     return;
   }
+  _gpsPhotoPromise = fetchGpsForPhoto(); // 背景預取，不 await
   navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
     .then(stream => {
       cameraStream = stream;
@@ -1181,7 +1183,8 @@ async function capturePhoto() {
   canvas.getContext('2d').drawImage(video, 0, 0, w, h);
   closeCamera();
   deselectAll();
-  await fetchGpsForPhoto();
+  await (_gpsPhotoPromise || Promise.resolve()); // 等開相機時預取的結果
+  _gpsPhotoPromise = null;
   populateBadges();
   $('photoEditorModal').classList.remove('hidden');
   requestAnimationFrame(positionBadges);
