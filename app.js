@@ -4,7 +4,7 @@ const API_KEY = 'CWA-DB0FD5AA-748A-401C-8ED2-AB6312E8FEAD';
 // ─────────────────────────────────────────────────────────────────────
 
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v48';
+const APP_VER  = 'v49';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
@@ -360,13 +360,8 @@ function init() {
     return;
   }
 
-  // 有上次瀏覽地點就直接載入，第一次使用才自動定位
-  if (lastLocation) {
-    countySelect.value = lastLocation.county;
-    loadCounty(lastLocation.county, lastLocation.district);
-  } else {
-    geoLocate({ silent: true });
-  }
+  // 每次開啟都自動定位；定位失敗時 fallback 到上次記憶地點或預設縣市
+  geoLocate({ silent: true });
 }
 
 // ── Fetch county → populate district dropdown ────────────────────────
@@ -821,10 +816,21 @@ function findCurrentSlot(hourlyList) {
 // ── GPS 定位 ─────────────────────────────────────────────────────────
 // silent: 失敗時不顯示錯誤（啟動自動定位用）
 // highAccuracy: 啟用高精度 GPS（手動按鈕用）
+
+// 定位失敗時 fallback：有記憶地點就還原，否則載入預設縣市
+function _fallbackLoad() {
+  if (lastLocation) {
+    countySelect.value = lastLocation.county;
+    loadCounty(lastLocation.county, lastLocation.district);
+  } else {
+    loadCounty(COUNTIES[0]);
+  }
+}
+
 function geoLocate({ silent = false, highAccuracy = false } = {}) {
   if (!navigator.geolocation) {
     if (!silent) showError('您的瀏覽器不支援定位功能，請手動選擇縣市');
-    else loadCounty(COUNTIES[0]);
+    else _fallbackLoad();
     return;
   }
 
@@ -864,7 +870,7 @@ function geoLocate({ silent = false, highAccuracy = false } = {}) {
 
         if (!county || !COUNTY_DATASET[county]) {
           if (!silent) showError(`無法識別您的位置（${county || '未知縣市'}），請手動選擇`);
-          else loadCounty(COUNTIES[0]);
+          else _fallbackLoad();
           return;
         }
 
@@ -873,7 +879,7 @@ function geoLocate({ silent = false, highAccuracy = false } = {}) {
         await loadCounty(county, district);
       } catch (err) {
         if (!silent) showError('定位解析失敗，請手動選擇縣市');
-        else loadCounty(COUNTIES[0]);
+        else _fallbackLoad();
       } finally {
         restore();
       }
@@ -887,7 +893,7 @@ function geoLocate({ silent = false, highAccuracy = false } = {}) {
         };
         showError(msgs[err.code] || '定位失敗，請手動選擇縣市');
       } else {
-        loadCounty(COUNTIES[0]);
+        _fallbackLoad();
       }
       restore();
     },
