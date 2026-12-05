@@ -4,7 +4,7 @@ const API_KEY = 'CWA-DB0FD5AA-748A-401C-8ED2-AB6312E8FEAD';
 // ─────────────────────────────────────────────────────────────────────
 
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v47';
+const APP_VER  = 'v48';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
@@ -161,6 +161,7 @@ let isOfflineMode = false;
 let savedLocations  = JSON.parse(localStorage.getItem('tw-weather-saved') || '[]');
 let lastLocation    = JSON.parse(localStorage.getItem('tw-weather-last')  || 'null');
 let lastIntlLocation = null;  // { name, country, lat, lon }
+let lastGpsText      = null;  // 最後一次 GPS 解析出的地點文字（拍照用）
 let intlSearchTimer  = null;
 
 // ── localStorage 快取輔助 ────────────────────────────────────────────
@@ -844,7 +845,8 @@ function geoLocate({ silent = false, highAccuracy = false } = {}) {
           // 台灣以外 → 國際定位
           const loc = await reverseGeocodeIntl(lat, lon);
           lastIntlLocation = loc;
-          $('intlSearch').value = [loc.name, loc.country].filter(Boolean).join(', ');
+          lastGpsText = [loc.name, loc.country].filter(Boolean).join(', ');
+          $('intlSearch').value = lastGpsText;
           $('appTitle').textContent = `🌤 ${loc.name}天氣`;
           await fetchIntlWeather(lat, lon);
           return;
@@ -866,6 +868,7 @@ function geoLocate({ silent = false, highAccuracy = false } = {}) {
           return;
         }
 
+        lastGpsText = county + (district ? ' ' + district : '');
         countySelect.value = county;
         await loadCounty(county, district);
       } catch (err) {
@@ -1152,7 +1155,9 @@ function populateBadges() {
   ['badgeLocation', 'badgeIcon', 'badgeTemp', 'badgeDesc', 'badgeDate', 'badgeTime'].forEach(id => resetBadgeStyle($(id)));
   const slot = findCurrentSlot(allHourly);
   let locationText;
-  if (lastIntlLocation) {
+  if (lastGpsText) {
+    locationText = lastGpsText;  // 實際 GPS 位置優先
+  } else if (lastIntlLocation) {
     locationText = [lastIntlLocation.name, lastIntlLocation.country].filter(Boolean).join(', ');
   } else {
     const county = lastLocation?.county ?? countySelect.value;
