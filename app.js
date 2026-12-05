@@ -11,7 +11,7 @@ const GMAPS_KEY = 'AIzaSyDv3fY_7aKD5_GLiFXXCi-1BbzFx0otexk';
 // ─────────────────────────────────────────────────────────────────────
 
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v53';
+const APP_VER  = 'v54';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
@@ -1124,6 +1124,27 @@ function renderSavedSelect() {
   savedSelect.value = '';
 }
 
+// ── 拍照時取得當下詳細 GPS 位置 ──────────────────────────────────────
+function fetchGpsForPhoto() {
+  if (!navigator.geolocation) return Promise.resolve();
+  return new Promise(resolve => {
+    const done = setTimeout(resolve, 5000); // 最多等 5 秒
+    navigator.geolocation.getCurrentPosition(
+      async pos => {
+        clearTimeout(done);
+        try {
+          const { latitude: lat, longitude: lon } = pos.coords;
+          const detailed = await reverseGeocodeDetailed(lat, lon);
+          if (detailed) lastGpsText = detailed;
+        } catch {}
+        resolve();
+      },
+      () => { clearTimeout(done); resolve(); },
+      { enableHighAccuracy: false, timeout: 4000, maximumAge: 30000 }
+    );
+  });
+}
+
 // ── 拍照天氣貼圖 ─────────────────────────────────────────────────────
 let cameraStream = null;
 
@@ -1149,7 +1170,7 @@ function closeCamera() {
   $('cameraModal').classList.add('hidden');
 }
 
-function capturePhoto() {
+async function capturePhoto() {
   const video  = $('cameraVideo');
   const canvas = $('photoCanvas');
   const w = video.videoWidth;
@@ -1160,6 +1181,7 @@ function capturePhoto() {
   canvas.getContext('2d').drawImage(video, 0, 0, w, h);
   closeCamera();
   deselectAll();
+  await fetchGpsForPhoto();
   populateBadges();
   $('photoEditorModal').classList.remove('hidden');
   requestAnimationFrame(positionBadges);
@@ -1206,7 +1228,7 @@ function loadAlbumPhoto() {
   const reader = new FileReader();
   reader.onload = e => {
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       const canvas = $('photoCanvas');
       canvas.width  = img.naturalWidth;
       canvas.height = img.naturalHeight;
@@ -1214,6 +1236,7 @@ function loadAlbumPhoto() {
       closeCamera();
       $('albumInput').value = '';
       deselectAll();
+      await fetchGpsForPhoto();
       populateBadges();
       $('photoEditorModal').classList.remove('hidden');
       requestAnimationFrame(positionBadges);

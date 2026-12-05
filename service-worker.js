@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VER = 'tw-weather-v53';
+const CACHE_VER = 'tw-weather-v54';
 const STATIC_ASSETS = [
   './',
   './index.html',
