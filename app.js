@@ -11,7 +11,7 @@ const GMAPS_KEY = 'AIzaSyDv3fY_7aKD5_GLiFXXCi-1BbzFx0otexk';
 // ─────────────────────────────────────────────────────────────────────
 
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v52';
+const APP_VER  = 'v53';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
@@ -737,35 +737,49 @@ function selectIntlCity(city) {
   fetchIntlWeather(city.latitude, city.longitude);
 }
 
-// ── Google Maps 反解（詳細地址：縣市＋行政區＋路名）────────────────
-async function reverseGeocodeGoogle(lat, lon) {
+// ── 詳細地址反解（Nominatim zoom=18，取路名；Google Maps 備用）───────
+async function reverseGeocodeDetailed(lat, lon) {
+  // 優先用 Nominatim（免費，支援中文）
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=18&accept-language=zh-TW`,
+      { headers: { 'User-Agent': 'TaiwanWeatherApp/1.0' } }
+    );
+    if (res.ok) {
+      const json = await res.json();
+      const addr = json.address ?? {};
+      const city     = addr.city || addr.county || '';
+      const district = addr.city_district || addr.suburb || addr.town || '';
+      const road     = addr.road || addr.pedestrian || addr.path || '';
+      const result   = [city, district, road].filter(Boolean).join('');
+      console.log('[NominatimDetailed]', result, addr);
+      if (result) return result;
+    }
+  } catch { /* fall through */ }
+
+  // 備用：Google Maps（需 GMAPS_KEY）
   if (!GMAPS_KEY) return null;
-  const res = await fetch(
-    `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lon}&key=${GMAPS_KEY}&language=zh-TW`
-  );
-  if (!res.ok) return null;
-  const json = await res.json();
-  if (json.status !== 'OK' || !json.results?.length) {
-    console.warn('[GMaps]', json.status, json.error_message);
-    return null;
-  }
-
-  // 把所有結果的 address_components 合併，確保能找到 route
-  const allComps = json.results.flatMap(r => r.address_components ?? []);
-  console.log('[GMaps] types found:', [...new Set(allComps.flatMap(c => c.types))].join(','));
-  const get = (...types) => allComps.find(c => types.some(t => c.types.includes(t)))?.long_name ?? '';
-
-  const city     = get('administrative_area_level_1', 'locality');
-  const district = get('sublocality_level_1', 'sublocality', 'administrative_area_level_2');
-  const road     = get('route');
-  const country  = get('country');
-
-  const isTw = allComps.some(c => c.types.includes('country') && c.short_name === 'TW');
-  if (isTw) {
-    return [city, district, road].filter(Boolean).join('') || null;
-  } else {
-    return [city || district, country].filter(Boolean).join(', ') || null;
-  }
+  try {
+    const res = await fetch(
+      `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lon}&key=${GMAPS_KEY}&language=zh-TW`
+    );
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (json.status !== 'OK' || !json.results?.length) {
+      console.warn('[GMaps]', json.status, json.error_message);
+      return null;
+    }
+    const allComps = json.results.flatMap(r => r.address_components ?? []);
+    const get = (...types) => allComps.find(c => types.some(t => c.types.includes(t)))?.long_name ?? '';
+    const city     = get('administrative_area_level_1', 'locality');
+    const district = get('sublocality_level_1', 'sublocality', 'administrative_area_level_2');
+    const road     = get('route');
+    const country  = get('country');
+    const isTw = allComps.some(c => c.types.includes('country') && c.short_name === 'TW');
+    return isTw
+      ? ([city, district, road].filter(Boolean).join('') || null)
+      : ([city || district, country].filter(Boolean).join(', ') || null);
+  } catch { return null; }
 }
 
 // ── 國際 GPS 反解（Nominatim）────────────────────────────────────────
@@ -894,7 +908,7 @@ function geoLocate({ silent = false, highAccuracy = false } = {}) {
           // 台灣以外 → 國際定位
           const [loc, gmapsText] = await Promise.all([
             reverseGeocodeIntl(lat, lon),
-            reverseGeocodeGoogle(lat, lon),
+            reverseGeocodeDetailed(lat, lon),
           ]);
           lastIntlLocation = loc;
           lastGpsText = gmapsText || [loc.name, loc.country].filter(Boolean).join(', ');
@@ -909,7 +923,7 @@ function geoLocate({ silent = false, highAccuracy = false } = {}) {
         const nlscUrl = `https://api.nlsc.gov.tw/other/TownVillagePointQuery/${lon}/${lat}/4326`;
         const [nlscRes, gmapsText] = await Promise.all([
           fetch(nlscUrl),
-          reverseGeocodeGoogle(lat, lon),
+          reverseGeocodeDetailed(lat, lon),
         ]);
         const text = await nlscRes.text();
         const xml  = new DOMParser().parseFromString(text, 'text/xml');
