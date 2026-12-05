@@ -11,7 +11,7 @@ const GMAPS_KEY = 'AIzaSyDv3fY_7aKD5_GLiFXXCi-1BbzFx0otexk';
 // ─────────────────────────────────────────────────────────────────────
 
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v50';
+const APP_VER  = 'v51';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
@@ -740,23 +740,26 @@ async function reverseGeocodeGoogle(lat, lon) {
   );
   if (!res.ok) return null;
   const json = await res.json();
-  if (json.status !== 'OK' || !json.results?.length) return null;
+  if (json.status !== 'OK' || !json.results?.length) {
+    console.warn('[GMaps]', json.status, json.error_message);
+    return null;
+  }
 
-  // 從 address_components 拼出「縣市＋行政區＋路名」
-  const comps = json.results[0].address_components ?? [];
-  const get = (...types) => comps.find(c => types.some(t => c.types.includes(t)))?.long_name ?? '';
+  // 把所有結果的 address_components 合併，確保能找到 route
+  const allComps = json.results.flatMap(r => r.address_components ?? []);
+  console.log('[GMaps] types found:', [...new Set(allComps.flatMap(c => c.types))].join(','));
+  const get = (...types) => allComps.find(c => types.some(t => c.types.includes(t)))?.long_name ?? '';
 
-  const city     = get('administrative_area_level_1');               // 台北市
-  const district = get('administrative_area_level_2', 'sublocality_level_1', 'sublocality'); // 萬華區
-  const road     = get('route');                                      // 萬大路
+  const city     = get('administrative_area_level_1', 'locality');
+  const district = get('sublocality_level_1', 'sublocality', 'administrative_area_level_2');
+  const road     = get('route');
   const country  = get('country');
 
-  // 台灣：縣市＋區＋路；國際：縣市＋國家
-  const isTw = comps.some(c => c.types.includes('country') && c.short_name === 'TW');
+  const isTw = allComps.some(c => c.types.includes('country') && c.short_name === 'TW');
   if (isTw) {
-    return [city, district, road].filter(Boolean).join('');
+    return [city, district, road].filter(Boolean).join('') || null;
   } else {
-    return [city || district, country].filter(Boolean).join(', ');
+    return [city || district, country].filter(Boolean).join(', ') || null;
   }
 }
 
