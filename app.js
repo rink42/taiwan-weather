@@ -11,7 +11,7 @@ const GMAPS_KEY = 'AIzaSyDv3fY_7aKD5_GLiFXXCi-1BbzFx0otexk';
 // ─────────────────────────────────────────────────────────────────────
 
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v51';
+const APP_VER  = 'v52';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
@@ -367,8 +367,13 @@ function init() {
     return;
   }
 
-  // 每次開啟都自動定位；定位失敗時 fallback 到上次記憶地點或預設縣市
-  geoLocate({ silent: true });
+  // 還原上次瀏覽地點；初次使用才自動定位
+  if (lastLocation) {
+    countySelect.value = lastLocation.county;
+    loadCounty(lastLocation.county, lastLocation.district);
+  } else {
+    geoLocate({ silent: true });
+  }
 }
 
 // ── Fetch county → populate district dropdown ────────────────────────
@@ -920,6 +925,7 @@ function geoLocate({ silent = false, highAccuracy = false } = {}) {
         }
 
         // Google Maps 有結果就用詳細地址，否則用縣市＋行政區
+        console.log('[GMaps] gmapsText =', gmapsText);
         lastGpsText = gmapsText || (county + (district ? district : ''));
         countySelect.value = county;
         await loadCounty(county, district);
@@ -1217,8 +1223,20 @@ function populateBadges() {
     locationText = county + (dist ? ' ' + dist : '');
   }
   $('badgeLocationText').textContent = locationText;
-  $('badgeIcon').innerHTML = wi(slot.wx, 52);
+  console.log('[Badge] lastGpsText =', lastGpsText);
+
+  // 保留 resize handle（innerHTML/textContent 會清掉子元素）
+  const iconHandle = $('badgeIcon').querySelector('.badge-handle');
+  const tempHandle = $('badgeTemp').querySelector('.badge-handle');
+
+  const nowHour = new Date().getHours();
+  const isNight = nowHour >= 19 || nowHour < 6;
+  $('badgeIcon').innerHTML = wi(slot.wx, 52, isNight);
+  if (iconHandle) $('badgeIcon').appendChild(iconHandle);
+
   $('badgeTemp').textContent = (slot.t !== '—' ? slot.t : '?') + '°C';
+  if (tempHandle) $('badgeTemp').appendChild(tempHandle);
+
   $('badgeDescText').textContent = slot.wx;
   const now = new Date();
   $('badgeDateText').textContent = now.toLocaleDateString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' });
