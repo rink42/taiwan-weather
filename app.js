@@ -3,8 +3,15 @@ const API_KEY = 'CWA-DB0FD5AA-748A-401C-8ED2-AB6312E8FEAD';
 // 申請網址：https://opendata.cwa.gov.tw/user/authkey
 // ─────────────────────────────────────────────────────────────────────
 
+// ── 填入您的 Google Maps API Key（選填）────────────────────────────
+// 設定後定位將顯示詳細地址（路名）；留空則僅顯示縣市行政區
+// 申請：https://console.cloud.google.com → Geocoding API → 建立金鑰
+// 建議限制：HTTP referrers → 填入您的 GitHub Pages 網址
+const GMAPS_KEY = '';
+// ─────────────────────────────────────────────────────────────────────
+
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v49';
+const APP_VER  = 'v50';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
@@ -725,6 +732,34 @@ function selectIntlCity(city) {
   fetchIntlWeather(city.latitude, city.longitude);
 }
 
+// ── Google Maps 反解（詳細地址：縣市＋行政區＋路名）────────────────
+async function reverseGeocodeGoogle(lat, lon) {
+  if (!GMAPS_KEY) return null;
+  const res = await fetch(
+    `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lon}&key=${GMAPS_KEY}&language=zh-TW`
+  );
+  if (!res.ok) return null;
+  const json = await res.json();
+  if (json.status !== 'OK' || !json.results?.length) return null;
+
+  // 從 address_components 拼出「縣市＋行政區＋路名」
+  const comps = json.results[0].address_components ?? [];
+  const get = (...types) => comps.find(c => types.some(t => c.types.includes(t)))?.long_name ?? '';
+
+  const city     = get('administrative_area_level_1');               // 台北市
+  const district = get('administrative_area_level_2', 'sublocality_level_1', 'sublocality'); // 萬華區
+  const road     = get('route');                                      // 萬大路
+  const country  = get('country');
+
+  // 台灣：縣市＋區＋路；國際：縣市＋國家
+  const isTw = comps.some(c => c.types.includes('country') && c.short_name === 'TW');
+  if (isTw) {
+    return [city, district, road].filter(Boolean).join('');
+  } else {
+    return [city || district, country].filter(Boolean).join(', ');
+  }
+}
+
 // ── 國際 GPS 反解（Nominatim）────────────────────────────────────────
 async function reverseGeocodeIntl(lat, lon) {
   const res  = await fetch(
@@ -849,19 +884,26 @@ function geoLocate({ silent = false, highAccuracy = false } = {}) {
 
         if (!isTaiwan(lat, lon)) {
           // 台灣以外 → 國際定位
-          const loc = await reverseGeocodeIntl(lat, lon);
+          const [loc, gmapsText] = await Promise.all([
+            reverseGeocodeIntl(lat, lon),
+            reverseGeocodeGoogle(lat, lon),
+          ]);
           lastIntlLocation = loc;
-          lastGpsText = [loc.name, loc.country].filter(Boolean).join(', ');
-          $('intlSearch').value = lastGpsText;
+          lastGpsText = gmapsText || [loc.name, loc.country].filter(Boolean).join(', ');
+          $('intlSearch').value = [loc.name, loc.country].filter(Boolean).join(', ');
           $('appTitle').textContent = `🌤 ${loc.name}天氣`;
           await fetchIntlWeather(lat, lon);
           return;
         }
 
-        // 台灣 → 使用內政部國土測繪中心官方 API
-        const url = `https://api.nlsc.gov.tw/other/TownVillagePointQuery/${lon}/${lat}/4326`;
-        const res  = await fetch(url);
-        const text = await res.text();
+        // 台灣 → 使用內政部國土測繪中心官方 API（天氣路由）
+        // 同步用 Google Maps 取得詳細地址（拍照標籤用）
+        const nlscUrl = `https://api.nlsc.gov.tw/other/TownVillagePointQuery/${lon}/${lat}/4326`;
+        const [nlscRes, gmapsText] = await Promise.all([
+          fetch(nlscUrl),
+          reverseGeocodeGoogle(lat, lon),
+        ]);
+        const text = await nlscRes.text();
         const xml  = new DOMParser().parseFromString(text, 'text/xml');
 
         const get      = tag => xml.querySelector(tag)?.textContent?.trim() || '';
@@ -874,7 +916,8 @@ function geoLocate({ silent = false, highAccuracy = false } = {}) {
           return;
         }
 
-        lastGpsText = county + (district ? ' ' + district : '');
+        // Google Maps 有結果就用詳細地址，否則用縣市＋行政區
+        lastGpsText = gmapsText || (county + (district ? district : ''));
         countySelect.value = county;
         await loadCounty(county, district);
       } catch (err) {

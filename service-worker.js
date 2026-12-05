@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VER = 'tw-weather-v49';
+const CACHE_VER = 'tw-weather-v50';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -39,7 +39,7 @@ self.addEventListener('fetch', event => {
   // CWA / NLSC API → Network-Only（天氣與定位資料必須即時）
   if (url.includes('opendata.cwa.gov.tw') || url.includes('api.nlsc.gov.tw') ||
       url.includes('api.open-meteo.com') || url.includes('geocoding-api.open-meteo.com') ||
-      url.includes('nominatim.openstreetmap.org')) {
+      url.includes('nominatim.openstreetmap.org') || url.includes('maps.googleapis.com')) {
     event.respondWith(fetch(event.request));
     return;
   }
