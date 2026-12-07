@@ -11,7 +11,7 @@ const GMAPS_KEY = 'AIzaSyDv3fY_7aKD5_GLiFXXCi-1BbzFx0otexk';
 // ─────────────────────────────────────────────────────────────────────
 
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v55';
+const APP_VER  = 'v56';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
@@ -155,6 +155,7 @@ function resetBadgeStyle(el) {
   el.style.cssText = el.style.cssText; // keep position; reset only format below
   el.style.color = '#000000'; el.style.fontWeight = ''; el.style.fontStyle = '';
   el.style.background = 'transparent'; el.style.fontSize = '';
+  el.style.visibility = '';  // 還原被刪除的 badge
   applyOutlineStyle(el);
 }
 
@@ -1265,16 +1266,20 @@ function populateBadges() {
   $('badgeLocationText').textContent = locationText;
   console.log('[Badge] lastGpsText =', lastGpsText);
 
-  // 保留 resize handle（innerHTML/textContent 會清掉子元素）
+  // 保留 resize handle & close btn（innerHTML/textContent 會清掉子元素）
+  const iconClose  = $('badgeIcon').querySelector('.badge-close');
   const iconHandle = $('badgeIcon').querySelector('.badge-handle');
+  const tempClose  = $('badgeTemp').querySelector('.badge-close');
   const tempHandle = $('badgeTemp').querySelector('.badge-handle');
 
   const nowHour = new Date().getHours();
   const isNight = nowHour >= 19 || nowHour < 6;
   $('badgeIcon').innerHTML = wi(slot.wx, 52, isNight);
+  if (iconClose)  $('badgeIcon').appendChild(iconClose);
   if (iconHandle) $('badgeIcon').appendChild(iconHandle);
 
   $('badgeTemp').textContent = (slot.t !== '—' ? slot.t : '?') + '°C';
+  if (tempClose)  $('badgeTemp').appendChild(tempClose);
   if (tempHandle) $('badgeTemp').appendChild(tempHandle);
 
   $('badgeDescText').textContent = slot.wx;
@@ -1323,6 +1328,17 @@ function makeDraggable(el) {
 }
 
 function makeResizable(badge) {
+  const closeBtn = document.createElement('div');
+  closeBtn.className = 'badge-close';
+  closeBtn.textContent = '×';
+  closeBtn.addEventListener('pointerdown', e => { e.stopPropagation(); });
+  closeBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    badge.style.visibility = 'hidden';
+    deselectAll();
+  });
+  badge.appendChild(closeBtn);
+
   const handle = document.createElement('div');
   handle.className = 'badge-handle';
   badge.appendChild(handle);
