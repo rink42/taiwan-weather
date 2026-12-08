@@ -7,11 +7,11 @@ const API_KEY = 'CWA-DB0FD5AA-748A-401C-8ED2-AB6312E8FEAD';
 // 設定後定位將顯示詳細地址（路名）；留空則僅顯示縣市行政區
 // 申請：https://console.cloud.google.com → Geocoding API → 建立金鑰
 // 建議限制：HTTP referrers → 填入您的 GitHub Pages 網址
-const GMAPS_KEY = 'AIzaSyDv3fY_7aKD5_GLiFXXCi-1BbzFx0otexk';
+const GMAPS_KEY = ''; // 填入金鑰（選用，不填則純用 Nominatim）
 // ─────────────────────────────────────────────────────────────────────
 
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v56';
+const APP_VER  = 'v57';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
