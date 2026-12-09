@@ -11,7 +11,7 @@ const GMAPS_KEY = ''; // 填入金鑰（選用，不填則純用 Nominatim）
 // ─────────────────────────────────────────────────────────────────────
 
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v58';
+const APP_VER  = 'v59';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
@@ -357,7 +357,7 @@ function init() {
   ['badgeLocation', 'badgeIcon', 'badgeTemp', 'badgeDesc', 'badgeDate', 'badgeTime'].forEach(id => {
     $(id).addEventListener('dblclick', e => {
       e.stopPropagation();
-      if (id === 'badgeIcon') { cycleWeatherIcon(); return; }
+      if (id === 'badgeIcon') { showIconPicker(); return; }
       selectBadge($(id));
       openBadgeEdit($(id));
     });
@@ -1288,22 +1288,69 @@ function populateBadges() {
   $('badgeTimeText').textContent = now.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-const WI_CYCLE = ['sunny', 'partly-cloudy', 'cloudy', 'rain', 'heavy-rain', 'storm', 'snow', 'night', 'partly-cloudy-night'];
-function cycleWeatherIcon() {
+const WI_OPTIONS = [
+  { type: 'sunny',               desc: '晴',  night: false, label: '晴天' },
+  { type: 'partly-cloudy',       desc: '多雲', night: false, label: '多雲' },
+  { type: 'cloudy',              desc: '陰',  night: false, label: '陰天' },
+  { type: 'rain',                desc: '雨',  night: false, label: '雨天' },
+  { type: 'heavy-rain',          desc: '大雨', night: false, label: '大雨' },
+  { type: 'storm',               desc: '雷',  night: false, label: '雷雨' },
+  { type: 'snow',                desc: '雪',  night: false, label: '雪' },
+  { type: 'night',               desc: '晴',  night: true,  label: '晴夜' },
+  { type: 'partly-cloudy-night', desc: '多雲', night: true,  label: '夜多雲' },
+];
+
+function dismissIconPicker() {
+  const p = document.getElementById('iconPicker');
+  if (p) p.remove();
+}
+
+function applyIconOption(opt) {
   const el = $('badgeIcon');
-  const cur = el.dataset.iconCycle || '0';
-  const next = (parseInt(cur) + 1) % WI_CYCLE.length;
-  el.dataset.iconCycle = next;
-  const type = WI_CYCLE[next];
   const size = parseFloat(el.querySelector('svg')?.getAttribute('width') || 52);
   const closeBtn = el.querySelector('.badge-close');
   const handle   = el.querySelector('.badge-handle');
-  // map type → fake desc for wi()
-  const fakeDesc = { sunny: '晴', 'partly-cloudy': '多雲', cloudy: '陰', rain: '雨', 'heavy-rain': '大雨', storm: '雷', snow: '雪', night: '晴', 'partly-cloudy-night': '多雲' };
-  const isNight  = type === 'night' || type === 'partly-cloudy-night';
-  el.innerHTML = wi(fakeDesc[type], size, isNight);
+  el.innerHTML = wi(opt.desc, size, opt.night);
+  el.dataset.iconType = opt.type;
   if (closeBtn) el.appendChild(closeBtn);
   if (handle)   el.appendChild(handle);
+  dismissIconPicker();
+}
+
+function showIconPicker() {
+  dismissIconPicker(); // 防止重複開啟
+  const badge = $('badgeIcon');
+  const wrap  = $('canvasWrap');
+  const picker = document.createElement('div');
+  picker.id = 'iconPicker';
+
+  WI_OPTIONS.forEach(opt => {
+    const btn = document.createElement('button');
+    btn.className = 'icon-pick-btn';
+    btn.innerHTML = wi(opt.desc, 44, opt.night);
+    btn.title = opt.label;
+    btn.addEventListener('pointerdown', e => { e.stopPropagation(); });
+    btn.addEventListener('click', e => { e.stopPropagation(); applyIconOption(opt); });
+    picker.appendChild(btn);
+  });
+
+  wrap.appendChild(picker);
+
+  // 定位：以 badge 中心為基準，出現在正上方
+  const bRect = badge.getBoundingClientRect();
+  const wRect = wrap.getBoundingClientRect();
+  const cx = bRect.left - wRect.left + bRect.width / 2;
+  const cy = bRect.top  - wRect.top  + bRect.height / 2;
+  picker.style.left = Math.round(cx - picker.offsetWidth / 2) + 'px';
+  picker.style.top  = Math.round(cy - picker.offsetHeight - 10) + 'px';
+  // 防止超出左右邊界
+  const pw = picker.offsetWidth;
+  const left = Math.max(4, Math.min(wrap.offsetWidth - pw - 4, cx - pw / 2));
+  picker.style.left = Math.round(left) + 'px';
+
+  // 點底圖其他地方關閉
+  const outside = e => { if (!picker.contains(e.target)) { dismissIconPicker(); wrap.removeEventListener('pointerdown', outside, true); } };
+  setTimeout(() => wrap.addEventListener('pointerdown', outside, true), 0);
 }
 
 function positionBadges() {
@@ -1407,6 +1454,7 @@ function svgBlobToImage(svgStr) {
 }
 
 async function exportPhoto() {
+  dismissIconPicker();
   const src  = $('photoCanvas');
   const cont = $('canvasWrap');
   const out  = document.createElement('canvas');

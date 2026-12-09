@@ -738,6 +738,35 @@ body {
 }
 .badge.selected .badge-close { display: block; }
 
+/* ── 圖示選擇器 ──────────────────────────────────────────────────── */
+#iconPicker {
+  position: absolute;
+  display: grid;
+  grid-template-columns: repeat(3, 54px);
+  gap: 6px;
+  padding: 8px;
+  background: rgba(20,20,20,0.88);
+  border-radius: 14px;
+  backdrop-filter: blur(6px);
+  z-index: 200;
+  pointer-events: auto;
+}
+.icon-pick-btn {
+  width: 54px;
+  height: 54px;
+  background: rgba(255,255,255,0.08);
+  border: 1.5px solid rgba(255,255,255,0.15);
+  border-radius: 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  transition: background 0.15s;
+}
+.icon-pick-btn:hover,
+.icon-pick-btn:active { background: rgba(255,255,255,0.25); }
+
 /* ── Badge 格式工具列 ─────────────────────────────────────────────── */
 .badge-toolbar {
   display: flex;
