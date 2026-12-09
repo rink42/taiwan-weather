@@ -11,7 +11,7 @@ const GMAPS_KEY = ''; // 填入金鑰（選用，不填則純用 Nominatim）
 // ─────────────────────────────────────────────────────────────────────
 
 const API_BASE = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
-const APP_VER  = 'v57';
+const APP_VER  = 'v58';
 
 // 各縣市對應的鄉鎮市區天氣預報 dataset ID（每 4 個 ID 一組，取第一個有效 ID）
 const COUNTY_DATASET = {
@@ -356,8 +356,8 @@ function init() {
   $('badgeEditInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commitBadgeEdit(); } });
   ['badgeLocation', 'badgeIcon', 'badgeTemp', 'badgeDesc', 'badgeDate', 'badgeTime'].forEach(id => {
     $(id).addEventListener('dblclick', e => {
-      if (id === 'badgeIcon') return;
       e.stopPropagation();
+      if (id === 'badgeIcon') { cycleWeatherIcon(); return; }
       selectBadge($(id));
       openBadgeEdit($(id));
     });
@@ -1288,6 +1288,24 @@ function populateBadges() {
   $('badgeTimeText').textContent = now.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
+const WI_CYCLE = ['sunny', 'partly-cloudy', 'cloudy', 'rain', 'heavy-rain', 'storm', 'snow', 'night', 'partly-cloudy-night'];
+function cycleWeatherIcon() {
+  const el = $('badgeIcon');
+  const cur = el.dataset.iconCycle || '0';
+  const next = (parseInt(cur) + 1) % WI_CYCLE.length;
+  el.dataset.iconCycle = next;
+  const type = WI_CYCLE[next];
+  const size = parseFloat(el.querySelector('svg')?.getAttribute('width') || 52);
+  const closeBtn = el.querySelector('.badge-close');
+  const handle   = el.querySelector('.badge-handle');
+  // map type → fake desc for wi()
+  const fakeDesc = { sunny: '晴', 'partly-cloudy': '多雲', cloudy: '陰', rain: '雨', 'heavy-rain': '大雨', storm: '雷', snow: '雪', night: '晴', 'partly-cloudy-night': '多雲' };
+  const isNight  = type === 'night' || type === 'partly-cloudy-night';
+  el.innerHTML = wi(fakeDesc[type], size, isNight);
+  if (closeBtn) el.appendChild(closeBtn);
+  if (handle)   el.appendChild(handle);
+}
+
 function positionBadges() {
   const c = $('canvasWrap');
   const w = c.offsetWidth;
@@ -1401,6 +1419,7 @@ async function exportPhoto() {
   const sy = src.height / cont.offsetHeight;
 
   for (const badge of cont.querySelectorAll('.badge')) {
+    if (badge.style.visibility === 'hidden') continue;
     const bx = badge.offsetLeft * sx;
     const by = badge.offsetTop  * sy;
     const bw = badge.offsetWidth  * sx;
@@ -1417,7 +1436,7 @@ async function exportPhoto() {
       continue;
     }
 
-    const text      = badge.textContent.trim();
+    const text      = getBadgeEditText(badge);
     const rawFs     = parseFloat(window.getComputedStyle(badge).fontSize);
     const fs        = Math.round(rawFs * sx);
     const color     = badge.dataset.color || '#ffffff';
@@ -1453,9 +1472,11 @@ async function exportPhoto() {
     ctx.restore();
   }
 
-  const today = new Date().toLocaleDateString('zh-TW').replace(/\//g, '-');
+  const now2 = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const ts = `${now2.getFullYear()}${pad(now2.getMonth()+1)}${pad(now2.getDate())}-${pad(now2.getHours())}${pad(now2.getMinutes())}${pad(now2.getSeconds())}`;
   const a = document.createElement('a');
-  a.download = `台灣天氣_${today}.png`;
+  a.download = `${ts}.png`;
   a.href = out.toDataURL('image/png');
   a.click();
   $('photoEditorModal').classList.add('hidden');
